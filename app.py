@@ -1,5 +1,6 @@
 """Plain-language front end for the government scheme assistant."""
 import csv
+import html
 import json
 from pathlib import Path
 
@@ -83,6 +84,9 @@ def apply_theme():
         .hero-copy {{ color: {palette['muted']}; font-size: 1.08rem; line-height: 1.65; margin-bottom: 1.5rem; }}
         .section-label {{ color: {palette['primary']}; text-transform: uppercase; letter-spacing: .1em; font-size: .72rem; font-weight: 750; }}
         .answer-title {{ color: {palette['text']}; font-size: 1.4rem; font-weight: 720; }}
+        .hero-note {{ color: {palette['muted']}; font-size: .92rem; line-height: 1.55; }}
+        .step-number {{ color: {palette['primary']}; font-size: .78rem; letter-spacing: .1em; font-weight: 800; }}
+        .coverage-note {{ background: {palette['surface_alt']}; border: 1px solid {palette['border']}; border-radius: 16px; padding: 1rem 1.2rem; }}
         a {{ color: {palette['primary']} !important; }}
         hr {{ border-color: {palette['border']}; }}
         footer {{ visibility: hidden; }}
@@ -208,54 +212,81 @@ def render_auth():
 
 
 def render_home():
-    st.write("")
-    _, center, _ = st.columns([1, 4, 1])
-    with center:
-        st.markdown('<div class="hero-kicker">CLEAR GUIDANCE FOR PUBLIC SCHEMES</div>', unsafe_allow_html=True)
-        st.markdown('<div class="hero-title">Find the support<br>you may be eligible for.</div>', unsafe_allow_html=True)
+    hero_text, hero_search = st.columns([1.08, .92], vertical_alignment="center")
+    with hero_text:
+        st.markdown('<div class="hero-kicker">A FRIENDLIER WAY TO EXPLORE PUBLIC SCHEMES</div>', unsafe_allow_html=True)
+        st.markdown('<div class="hero-title">Government schemes,<br>made easier to navigate.</div>', unsafe_allow_html=True)
         st.markdown(
-            '<div class="hero-copy">Ask in everyday language about eligibility, benefits, documents, or how to apply. Get a clear response and a link to the scheme page when one is available.</div>',
+            '<div class="hero-copy">Get clear, practical information about schemes in everyday language. Start with the question you have—then follow the source link to check the official details.</div>',
             unsafe_allow_html=True,
         )
+        st.markdown('<div class="hero-note">✓ Ask in English or Hindi<br>✓ Explore eligibility, benefits, documents and application steps<br>✓ Get a clear notice when information is not available</div>', unsafe_allow_html=True)
+
+    with hero_search:
         with st.container(border=True):
+            st.markdown('<div class="section-label">START WITH YOUR QUESTION</div>', unsafe_allow_html=True)
+            st.write("")
             with st.form("landing_search"):
                 question = st.text_input(
-                    "Ask a question",
-                    placeholder="For example: Who can apply for PMAY?",
+                    "What would you like to know?",
+                    placeholder="e.g. Who can apply for PMAY?",
                     key="landing_question",
                 )
                 submitted = st.form_submit_button("Find an answer", type="primary", use_container_width=True)
-        if submitted:
-            if not question.strip():
-                st.warning("Enter a question to get started.")
-            else:
-                st.session_state["pending_query"] = question.strip()
-                st.session_state["assistant_question"] = question.strip()
-                st.session_state["page"] = "assistant"
-                for key in ("selected_scheme_id", "query_result_key", "query_result"):
-                    st.session_state.pop(key, None)
-                st.rerun()
-        if st.button("Take me to the assistant", key="take_to_assistant_button"):
+            st.caption("Tip: name the scheme and the detail you need, such as eligibility or documents.")
+        if st.button("Take me to the assistant →", key="take_to_assistant_button"):
             st.session_state["page"] = "assistant"
             st.session_state["assistant_question"] = ""
             for key in ("pending_query", "selected_scheme_id", "query_result_key", "query_result"):
                 st.session_state.pop(key, None)
             st.rerun()
 
+    if submitted:
+        if not question.strip():
+            st.warning("Enter a question to get started.")
+        else:
+            st.session_state["pending_query"] = question.strip()
+            st.session_state["assistant_question"] = question.strip()
+            st.session_state["page"] = "assistant"
+            for key in ("selected_scheme_id", "query_result_key", "query_result"):
+                st.session_state.pop(key, None)
+            st.rerun()
+
     st.write("")
-    st.markdown('<div class="section-label">A simpler way to get started</div>', unsafe_allow_html=True)
-    card_columns = st.columns(3)
-    features = [
-        ("Ask naturally", "Use English or Hindi. No special commands are needed."),
-        ("Get a clear answer", "Find practical information about who can apply and what to do."),
-        ("Check the source", "Open the scheme page to confirm details and current requirements."),
+    st.markdown('<div class="section-label">WHAT YOU CAN FIND HERE</div>', unsafe_allow_html=True)
+    st.markdown("### Useful details, without the jargon")
+    info_points = [
+        ("Eligibility", "Understand who a scheme is intended for and what conditions may apply."),
+        ("Benefits", "Find the support or benefits described in the available scheme information."),
+        ("Documents", "See which documents the scheme information says applicants may need."),
+        ("How to apply", "Review the described application steps and where to continue."),
     ]
-    for column, (title, description) in zip(card_columns, features):
+    info_columns = st.columns(4)
+    for index, (column, (title, description)) in enumerate(zip(info_columns, info_points), start=1):
         with column:
             with st.container(border=True):
+                st.markdown(f'<div class="step-number">0{index}</div>', unsafe_allow_html=True)
                 st.markdown(f"**{title}**")
                 st.caption(description)
-    st.caption("Information depends on the scheme records currently available. Always check the linked official scheme page for the latest rules.")
+
+    st.write("")
+    st.markdown('<div class="section-label">HOW IT WORKS</div>', unsafe_allow_html=True)
+    how_columns = st.columns(3)
+    steps = [
+        ("01 · Ask", "Name a scheme and ask about the detail that matters to you."),
+        ("02 · Understand", "Read a concise response. If a name could refer to more than one scheme, choose the one you mean."),
+        ("03 · Check", "Use the official scheme link when available to confirm current rules and application details."),
+    ]
+    for column, (title, description) in zip(how_columns, steps):
+        with column:
+            with st.container(border=True):
+                st.markdown(f'<div class="step-number">{title}</div>', unsafe_allow_html=True)
+                st.write(description)
+
+    st.markdown(
+        '<div class="coverage-note"><strong>Information coverage is growing.</strong> Scheme Guide is informational only; it does not determine eligibility or submit applications. Some details may not be present or recently checked, so use the official page for the latest requirements.</div>',
+        unsafe_allow_html=True,
+    )
 
 
 def load_scheme_data():
@@ -344,7 +375,8 @@ def render_assistant(language_code):
             context = [item.get(k, "").strip() for k in ("short_title", "level", "state", "ministry", "department") if item.get(k, "").strip()]
             source_url = item.get("source_url", "").strip()
             source_link = f" · [Official scheme page]({source_url})" if source_url else ""
-            st.markdown(f"- **{item.get('scheme_name', sid)}** — {' · '.join(context) or sid}{source_link}")
+            scheme_title = html.escape(str(item.get("scheme_name", sid)))
+            st.markdown(f"- **{scheme_title}** — {' · '.join(context) or sid}{source_link}")
 
         def scheme_label(sid):
             item = scheme_by_id.get(sid, {"scheme_name": sid})
@@ -369,7 +401,7 @@ def render_assistant(language_code):
         fact = result["winner"]
         with st.container(border=True):
             st.markdown('<div class="section-label">Your answer</div>', unsafe_allow_html=True)
-            st.markdown(f'<div class="answer-title">{fact["scheme_name"]}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="answer-title">{html.escape(str(fact["scheme_name"]))}</div>', unsafe_allow_html=True)
             st.write(fact["text"])
             scheme_url = scheme_by_id.get(result.get("scheme_id"), {}).get("source_url", "").strip()
             source_url = fact.get("source_url", "").strip() or scheme_url
