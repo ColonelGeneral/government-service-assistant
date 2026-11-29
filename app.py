@@ -101,7 +101,10 @@ def apply_theme():
         [data-testid="stButton"] button:not([kind="primary"]):hover,
         [data-testid="stFormSubmitButton"] button:not([kind="primary"]):hover {{ border-color: {palette['primary']} !important; }}
         [data-testid="stTabs"] button {{ color: {palette['muted']} !important; }}
-        .brand {{ color: {palette['text']}; font-size: 1.25rem; font-weight: 750; letter-spacing: -.03em; }}
+        .brand, .brand * {{
+            color: {palette['text']}; font-size: 1.25rem; font-weight: 750; letter-spacing: -.03em;
+            pointer-events: none !important; user-select: none !important; -webkit-user-select: none !important;
+        }}
         .brand-mark {{ color: {palette['primary']}; }}
         .hero-kicker {{ color: {palette['primary']}; font-size: .76rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; margin-bottom: .8rem; }}
         .hero-title {{ color: {palette['text']}; font-size: clamp(2.2rem, 5vw, 3.5rem); line-height: 1.08; letter-spacing: -.055em; font-weight: 760; margin: 0 0 1rem; }}
@@ -112,6 +115,7 @@ def apply_theme():
         .step-number {{ color: {palette['primary']}; font-size: .78rem; letter-spacing: .1em; font-weight: 800; }}
         .coverage-note {{ background: {palette['surface_alt']}; border: 1px solid {palette['border']}; border-radius: 16px; padding: 1rem 1.2rem; }}
         [data-testid="stButton"] button {{ min-height: 2.55rem; white-space: nowrap; }}
+        [data-testid="stButton"] {{ position: relative; z-index: 2; pointer-events: auto; }}
         .hero-art {{ background: linear-gradient(135deg, {palette['hero_a']}, {palette['hero_b']}); border: 1px solid {palette['border']}; border-radius: 24px; padding: clamp(1.5rem, 3vw, 3rem); min-height: 340px; color: {palette['text']}; }}
         .hero-art-title {{ font-size: 1.65rem; line-height:1.15; font-weight:750; letter-spacing:-.035em; margin:.7rem 0 1.2rem; }}
         .art-row {{ border-top:1px solid {palette['border']}; padding:.85rem 0; display:flex; justify-content:space-between; gap:1rem; color:{palette['muted']}; }}
