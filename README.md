@@ -41,6 +41,8 @@ The three models are embedding retrievers, not answer-generating LLMs. The retur
 
 The app shows **Log in** and **Sign up** before the assistant. Accounts are stored in `data/users.sqlite3` using SQLite; passwords are salted and hashed with PBKDF2-HMAC-SHA256 and are never saved as plain text. The database is ignored by Git and remains local to this app instance. This is prototype authentication, without email verification, password reset, rate limiting, or centralized account recovery; deleting the local database removes its accounts. Use a unique password, especially if exposing the app beyond your own computer.
 
+After sign-in, the landing page offers a plain-language search and a separate **Assistant** page. Submitting a landing-page question opens the assistant with the question carried over. The interface defaults to the light theme and includes a light/dark switch; it hides model details and focuses on the answer and available official source link.
+
 ## Analysis notebook
 
 Open `notebooks/government_service_assistant_analysis.ipynb` for the system architecture diagram, use case diagram, benchmark metric calculations, and accuracy, precision, recall, and evidence-retrieval graphs. The notebook embeds its generated diagrams and graphs and can recreate them from the saved evaluation CSVs.

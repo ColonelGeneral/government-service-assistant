@@ -1,43 +1,161 @@
-"""Three-model evidence ensemble demo. All model results are shown per query."""
-import json
+"""Plain-language front end for the government scheme assistant."""
 import csv
+import json
 from pathlib import Path
+
 import streamlit as st
+
 from src.auth import authenticate_account, create_account, initialize_auth_db
 from src.ensemble import retrieve_ensemble
 
+
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
-st.set_page_config(page_title="Government Service Assistant · 3-model ensemble", page_icon="🇮🇳", layout="wide")
-st.title("🇮🇳 Multilingual Government-Service Assistant")
-st.caption("One query is evaluated by multilingual-e5-base, BGE-M3, and LaBSE. Their evidence rankings are fused; weak or conflicting evidence is surfaced instead of guessed.")
+AUTH_DATABASE = DATA / "users.sqlite3"
 
-records_file = DATA / "processed" / "records.jsonl"
-schemes_file = DATA / "processed" / "schemes.json"
+st.set_page_config(
+    page_title="Scheme Guide",
+    page_icon="🇮🇳",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
 
-auth_database = DATA / "users.sqlite3"
-try:
-    initialize_auth_db(auth_database)
-except Exception:
-    st.error("The local account database could not be opened. Check write access to the project's data folder.")
-    st.stop()
 
-if not st.session_state.get("auth_user"):
-    st.info("Sign in or create an account to continue.")
+def apply_theme():
+    dark = st.session_state.get("dark_theme", False)
+    if dark:
+        palette = {
+            "mode": "dark", "background": "#111827", "surface": "#1b2638",
+            "surface_alt": "#202e42", "text": "#edf2f7", "muted": "#a8b5c7",
+            "border": "#35445a", "primary": "#62c7b6", "primary_text": "#102b2b",
+            "accent": "#9b8afb",
+        }
+    else:
+        palette = {
+            "mode": "light", "background": "#f5f8f7", "surface": "#ffffff",
+            "surface_alt": "#edf5f3", "text": "#18312f", "muted": "#607571",
+            "border": "#dce8e5", "primary": "#137c70", "primary_text": "#ffffff",
+            "accent": "#6958c8",
+        }
+    st.markdown(
+        f"""<style>
+        :root {{ color-scheme: {palette['mode']}; }}
+        html, body, .stApp, [data-testid="stAppViewContainer"] {{
+            background: {palette['background']} !important;
+            color: {palette['text']} !important;
+        }}
+        [data-testid="stHeader"] {{ background: transparent; }}
+        [data-testid="stMainBlockContainer"] {{ max-width: 1080px; padding-top: 1.25rem; padding-bottom: 4rem; }}
+        [data-testid="stSidebar"] {{ display: none; }}
+        h1, h2, h3, h4, p, label, [data-testid="stMarkdownContainer"] {{ color: {palette['text']}; }}
+        [data-testid="stCaptionContainer"], small {{ color: {palette['muted']} !important; }}
+        div[data-testid="stVerticalBlockBorderWrapper"] {{
+            background: {palette['surface']} !important;
+            border-color: {palette['border']} !important;
+            border-radius: 18px !important;
+        }}
+        [data-testid="stTextInput"] input {{
+            color: {palette['text']} !important;
+            background: {palette['surface']} !important;
+            border: 1px solid {palette['border']} !important;
+            border-radius: 12px !important;
+            min-height: 2.8rem;
+        }}
+        [data-testid="stTextInput"] input:focus {{ border-color: {palette['primary']} !important; box-shadow: 0 0 0 1px {palette['primary']} !important; }}
+        [data-testid="stTextInput"] input::placeholder {{ color: {palette['muted']} !important; }}
+        [data-testid="stFormSubmitButton"] button[kind="primary"],
+        [data-testid="stButton"] button[kind="primary"] {{
+            color: {palette['primary_text']} !important;
+            background: {palette['primary']} !important;
+            border: 0 !important;
+            border-radius: 12px !important;
+            min-height: 2.75rem;
+            font-weight: 650;
+        }}
+        [data-testid="stButton"] button, [data-testid="stFormSubmitButton"] button {{
+            border-radius: 11px !important; border-color: {palette['border']} !important;
+        }}
+        [data-testid="stTabs"] button {{ color: {palette['muted']} !important; }}
+        .brand {{ color: {palette['text']}; font-size: 1.25rem; font-weight: 750; letter-spacing: -.03em; padding-top: .32rem; }}
+        .brand-mark {{ color: {palette['primary']}; }}
+        .hero-kicker {{ color: {palette['primary']}; font-size: .76rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; margin-bottom: .8rem; }}
+        .hero-title {{ color: {palette['text']}; font-size: clamp(2.2rem, 5vw, 3.5rem); line-height: 1.08; letter-spacing: -.055em; font-weight: 760; margin: 0 0 1rem; }}
+        .hero-copy {{ color: {palette['muted']}; font-size: 1.08rem; line-height: 1.65; margin-bottom: 1.5rem; }}
+        .section-label {{ color: {palette['primary']}; text-transform: uppercase; letter-spacing: .1em; font-size: .72rem; font-weight: 750; }}
+        .answer-title {{ color: {palette['text']}; font-size: 1.4rem; font-weight: 720; }}
+        a {{ color: {palette['primary']} !important; }}
+        hr {{ border-color: {palette['border']}; }}
+        footer {{ visibility: hidden; }}
+        </style>""",
+        unsafe_allow_html=True,
+    )
 
+
+def render_header(authenticated=False, page="home"):
+    if not authenticated:
+        columns = st.columns([7, 1.2])
+        with columns[0]:
+            st.markdown('<div class="brand"><span class="brand-mark">●</span> Scheme Guide</div>', unsafe_allow_html=True)
+        with columns[1]:
+            st.toggle("Dark", key="dark_theme")
+        apply_theme()
+        return "en"
+
+    if page == "assistant":
+        columns = st.columns([4.5, 1.1, 1.65, 1.15, 1.05])
+        home_col, language_col, theme_col, logout_col = columns[1:]
+        with home_col:
+            if st.button("← Home", key="home_button"):
+                for key in ("pending_query", "selected_scheme_id", "query_result_key", "query_result", "assistant_question"):
+                    st.session_state.pop(key, None)
+                st.session_state["page"] = "home"
+                st.rerun()
+    else:
+        columns = st.columns([4.8, 1.2, 1.65, 1.15, 1.05])
+        assistant_col, language_col, theme_col, logout_col = columns[1:]
+        with assistant_col:
+            if st.button("Assistant", key="assistant_nav_button", type="primary"):
+                st.session_state["page"] = "assistant"
+                st.session_state["assistant_question"] = ""
+                for key in ("pending_query", "selected_scheme_id", "query_result_key", "query_result"):
+                    st.session_state.pop(key, None)
+                st.rerun()
+
+    with columns[0]:
+        st.markdown('<div class="brand"><span class="brand-mark">●</span> Scheme Guide</div>', unsafe_allow_html=True)
+    with language_col:
+        st.selectbox("Language", ["English", "हिन्दी"], key="answer_language", label_visibility="collapsed")
+    with theme_col:
+        st.toggle("Dark", key="dark_theme")
+    with logout_col:
+        if st.button("Log out", key="logout_button"):
+            for key in ("auth_user", "pending_query", "selected_scheme_id", "query_result_key", "query_result", "assistant_question"):
+                st.session_state.pop(key, None)
+            st.session_state["page"] = "home"
+            st.rerun()
+    apply_theme()
+    return "hi" if st.session_state.get("answer_language") == "हिन्दी" else "en"
+
+
+def _auth_notice(message):
+    st.session_state["auth_notice"] = message
+
+
+def render_auth():
     def submit_login():
         username = st.session_state.get("login_username", "")
         password = st.session_state.get("login_password", "")
         try:
-            signed_in_user = authenticate_account(auth_database, username, password)
+            signed_in_user = authenticate_account(AUTH_DATABASE, username, password)
         except Exception:
             signed_in_user = None
         st.session_state.pop("login_password", None)
         if signed_in_user:
             st.session_state["auth_user"] = signed_in_user
+            st.session_state["page"] = "home"
             st.session_state.pop("auth_notice", None)
         else:
-            st.session_state["auth_notice"] = "Username or password is incorrect."
+            _auth_notice("Username or password is incorrect.")
 
     def submit_signup():
         username = st.session_state.get("signup_username", "")
@@ -46,100 +164,167 @@ if not st.session_state.get("auth_user"):
         st.session_state.pop("signup_password", None)
         st.session_state.pop("signup_confirm", None)
         if password != confirmation:
-            st.session_state["auth_notice"] = "The passwords do not match."
+            _auth_notice("The passwords do not match.")
             return
         try:
-            created, status = create_account(auth_database, username, password)
+            created, status = create_account(AUTH_DATABASE, username, password)
         except Exception:
             created, status = False, "database_error"
         if created:
             st.session_state["auth_user"] = username.strip()
+            st.session_state["page"] = "home"
             st.session_state.pop("auth_notice", None)
-        else:
-            messages = {
-                "invalid_username": "Use a username 3–32 characters long containing only letters, numbers, periods, underscores, or hyphens.",
-                "password_too_short": "Choose a password with at least 10 characters.",
-                "password_too_long": "Passwords must be no longer than 128 characters.",
-                "username_taken": "That username is already in use. Choose another one.",
-                "database_error": "The account could not be created. Check the local database and try again.",
-            }
-            st.session_state["auth_notice"] = messages.get(status, "The account could not be created. Please try again.")
+            return
+        messages = {
+            "invalid_username": "Use a username 3–32 characters long containing only letters, numbers, periods, underscores, or hyphens.",
+            "password_too_short": "Choose a password with at least 10 characters.",
+            "password_too_long": "Passwords must be no longer than 128 characters.",
+            "username_taken": "That username is already in use. Choose another one.",
+            "database_error": "The account could not be created. Check the local database and try again.",
+        }
+        _auth_notice(messages.get(status, "The account could not be created. Please try again."))
 
-    login_tab, signup_tab = st.tabs(["Log in", "Sign up"])
+    st.markdown('<div class="hero-kicker">YOUR SCHEME GUIDE</div>', unsafe_allow_html=True)
+    _, center, _ = st.columns([1, 1.1, 1])
+    with center:
+        with st.container(border=True):
+            st.markdown("### Welcome")
+            st.caption("Sign in to find clear information about government schemes.")
+            login_tab, signup_tab = st.tabs(["Log in", "Sign up"])
+            with login_tab:
+                with st.form("login_form"):
+                    st.text_input("Username", key="login_username")
+                    st.text_input("Password", type="password", key="login_password")
+                    st.form_submit_button("Log in", type="primary", use_container_width=True, on_click=submit_login)
+            with signup_tab:
+                with st.form("signup_form"):
+                    st.text_input("Choose a username", key="signup_username", help="3–32 letters, numbers, periods, underscores, or hyphens.")
+                    st.text_input("Choose a password", type="password", key="signup_password", help="Use at least 10 characters.")
+                    st.text_input("Confirm password", type="password", key="signup_confirm")
+                    st.form_submit_button("Create account", type="primary", use_container_width=True, on_click=submit_signup)
+        notice = st.session_state.pop("auth_notice", None)
+        if notice:
+            st.error(notice)
 
-    with login_tab:
-        with st.form("login_form"):
-            login_username = st.text_input("Username", key="login_username")
-            login_password = st.text_input("Password", type="password", key="login_password")
-            st.form_submit_button("Log in", type="primary", on_click=submit_login)
 
-    with signup_tab:
-        with st.form("signup_form"):
-            signup_username = st.text_input("Choose a username", key="signup_username")
-            signup_password = st.text_input("Choose a password", type="password", key="signup_password")
-            signup_confirm = st.text_input("Confirm password", type="password", key="signup_confirm")
-            st.form_submit_button("Create account", type="primary", on_click=submit_signup)
-    auth_notice = st.session_state.pop("auth_notice", None)
-    if auth_notice:
-        st.error(auth_notice)
-    st.stop()
+def render_home():
+    st.write("")
+    _, center, _ = st.columns([1, 4, 1])
+    with center:
+        st.markdown('<div class="hero-kicker">CLEAR GUIDANCE FOR PUBLIC SCHEMES</div>', unsafe_allow_html=True)
+        st.markdown('<div class="hero-title">Find the support<br>you may be eligible for.</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="hero-copy">Ask in everyday language about eligibility, benefits, documents, or how to apply. Get a clear response and a link to the scheme page when one is available.</div>',
+            unsafe_allow_html=True,
+        )
+        with st.container(border=True):
+            with st.form("landing_search"):
+                question = st.text_input(
+                    "Ask a question",
+                    placeholder="For example: Who can apply for PMAY?",
+                    key="landing_question",
+                )
+                submitted = st.form_submit_button("Find an answer", type="primary", use_container_width=True)
+        if submitted:
+            if not question.strip():
+                st.warning("Enter a question to get started.")
+            else:
+                st.session_state["pending_query"] = question.strip()
+                st.session_state["assistant_question"] = question.strip()
+                st.session_state["page"] = "assistant"
+                for key in ("selected_scheme_id", "query_result_key", "query_result"):
+                    st.session_state.pop(key, None)
+                st.rerun()
+        if st.button("Take me to the assistant", key="take_to_assistant_button"):
+            st.session_state["page"] = "assistant"
+            st.session_state["assistant_question"] = ""
+            for key in ("pending_query", "selected_scheme_id", "query_result_key", "query_result"):
+                st.session_state.pop(key, None)
+            st.rerun()
 
-if not records_file.exists() or not schemes_file.exists():
-    st.error("Dataset preparation is required. From the project folder run: python scripts/prepare_project.py")
-    st.stop()
-records = [json.loads(line) for line in records_file.read_text(encoding="utf-8").splitlines() if line]
-schemes = json.loads(schemes_file.read_text(encoding="utf-8"))
-scheme_by_id = {s["scheme_id"]: s for s in schemes}
-source_csv = DATA / "myscheme" / "schemes.csv"
-if source_csv.exists():
-    with source_csv.open(encoding="utf-8-sig", newline="") as f:
-        for row in csv.DictReader(f):
-            sid = str(row.get("slug") or "")
-            if sid in scheme_by_id:
-                # Display context helps people distinguish similarly named schemes.
-                scheme_by_id[sid].update({key: row.get(key, "") for key in (
-                    "short_title", "level", "state", "ministry", "department", "beneficiary_type", "target_beneficiaries", "source_url"
-                )})
+    st.write("")
+    st.markdown('<div class="section-label">A simpler way to get started</div>', unsafe_allow_html=True)
+    card_columns = st.columns(3)
+    features = [
+        ("Ask naturally", "Use English or Hindi. No special commands are needed."),
+        ("Get a clear answer", "Find practical information about who can apply and what to do."),
+        ("Check the source", "Open the scheme page to confirm details and current requirements."),
+    ]
+    for column, (title, description) in zip(card_columns, features):
+        with column:
+            with st.container(border=True):
+                st.markdown(f"**{title}**")
+                st.caption(description)
+    st.caption("Information depends on the scheme records currently available. Always check the linked official scheme page for the latest rules.")
 
-with st.sidebar:
-    st.caption(f"Signed in as **{st.session_state['auth_user']}**")
-    if st.button("Log out", key="logout_button"):
-        for key in ("auth_user", "pending_query", "selected_scheme_id", "query_result_key", "query_result"):
+
+def load_scheme_data():
+    records_file = DATA / "processed" / "records.jsonl"
+    schemes_file = DATA / "processed" / "schemes.json"
+    if not records_file.exists() or not schemes_file.exists():
+        return None, None, "The assistant is still being set up. Please try again once its scheme information has been prepared."
+    records = [json.loads(line) for line in records_file.read_text(encoding="utf-8").splitlines() if line]
+    schemes = json.loads(schemes_file.read_text(encoding="utf-8"))
+    scheme_by_id = {s["scheme_id"]: s for s in schemes}
+    source_csv = DATA / "myscheme" / "schemes.csv"
+    if source_csv.exists():
+        with source_csv.open(encoding="utf-8-sig", newline="") as source_file:
+            for row in csv.DictReader(source_file):
+                sid = str(row.get("slug") or "")
+                if sid in scheme_by_id:
+                    scheme_by_id[sid].update({
+                        key: row.get(key, "")
+                        for key in (
+                            "short_title", "level", "state", "ministry", "department",
+                            "beneficiary_type", "target_beneficiaries", "source_url",
+                        )
+                    })
+    return records, schemes, scheme_by_id
+
+
+def render_assistant(language_code):
+    records, schemes, scheme_by_id = load_scheme_data()
+    if records is None:
+        st.warning(scheme_by_id)
+        return
+
+    st.markdown('<div class="hero-kicker">SCHEME INFORMATION</div>', unsafe_allow_html=True)
+    st.markdown("## What would you like to know?")
+    with st.container(border=True):
+        with st.form("assistant_search"):
+            question = st.text_input(
+                "Your question",
+                placeholder="Ask about eligibility, benefits, documents, or how to apply",
+                key="assistant_question",
+            )
+            submitted = st.form_submit_button("Find an answer", type="primary", use_container_width=True)
+
+    if submitted:
+        if not question.strip():
+            st.warning("Enter a question to continue.")
+            st.session_state.pop("pending_query", None)
+            st.session_state.pop("selected_scheme_id", None)
+            st.session_state.pop("query_result_key", None)
+            st.session_state.pop("query_result", None)
+            return
+        st.session_state["pending_query"] = question.strip()
+        for key in ("selected_scheme_id", "query_result_key", "query_result"):
             st.session_state.pop(key, None)
-        st.rerun()
-    st.header("Answer settings")
-    language = st.selectbox("Answer language", ["English", "Hindi"])
-    language_code = "en" if language == "English" else "hi"
-    st.write("**Models run for each valid query**")
-    st.write("1. multilingual-e5-base\n2. BGE-M3\n3. LaBSE")
-    st.caption("First run needs all three model weights and built indexes. This takes disk space and can be slow on CPU.")
 
-st.write("Include a scheme name and the topic you need: eligibility, benefits, required documents, or application process.")
-with st.form("query"):
-    query = st.text_input("Ask a question", placeholder="Pradhan Mantri Awas Yojana ke liye kaun eligible hai?")
-    submitted = st.form_submit_button("Run all 3 models", type="primary")
+    active_question = st.session_state.get("pending_query")
+    if not active_question:
+        return
 
-if submitted:
-    if not query.strip():
-        st.warning("Question likhiye.")
-        st.session_state.pop("pending_query", None)
-        st.session_state.pop("selected_scheme_id", None)
-        st.session_state.pop("query_result_key", None)
-        st.session_state.pop("query_result", None)
-    else:
-        st.session_state["pending_query"] = query.strip()
-        st.session_state.pop("selected_scheme_id", None)
-        st.session_state.pop("query_result_key", None)
-        st.session_state.pop("query_result", None)
-
-active_query = st.session_state.get("pending_query")
-if active_query:
     selected_scheme_id = st.session_state.get("selected_scheme_id")
-    result_key = (active_query, language_code, selected_scheme_id)
+    result_key = (active_question, language_code, selected_scheme_id)
     if st.session_state.get("query_result_key") != result_key:
-        with st.spinner("Running the same question through all three retrieval models and comparing evidence…"):
+        with st.spinner("Looking up scheme information…"):
             result = retrieve_ensemble(
-                active_query, language_code, records, schemes, DATA / "indexes",
+                active_question,
+                language_code,
+                records,
+                schemes,
+                DATA / "indexes",
                 selected_scheme_id=selected_scheme_id,
             )
         st.session_state["query_result_key"] = result_key
@@ -149,77 +334,121 @@ if active_query:
 
     status = result.get("status")
     if status == "ambiguous":
-        st.warning("I found several similarly named schemes. Select the one you mean to continue. / मिलते-जुलते नाम वाली कई योजनाएँ मिलीं। आगे बढ़ने के लिए सही योजना चुनें।")
+        if language_code == "hi":
+            st.warning("इस नाम से मिलती-जुलती कई योजनाएँ मिलीं। कृपया सही योजना चुनें।")
+        else:
+            st.warning("I found several schemes with similar names. Choose the one you mean.")
         option_ids = result.get("scheme_options", [])
-
         for sid in option_ids:
-            item = scheme_by_id.get(sid, {"scheme_name":sid})
+            item = scheme_by_id.get(sid, {"scheme_name": sid})
+            context = [item.get(k, "").strip() for k in ("short_title", "level", "state", "ministry", "department") if item.get(k, "").strip()]
             source_url = item.get("source_url", "").strip()
-            if source_url:
-                st.markdown(f"- **{item.get('scheme_name', sid)}** — [Official scheme page / योजना का आधिकारिक पृष्ठ]({source_url})")
+            source_link = f" · [Official scheme page]({source_url})" if source_url else ""
+            st.markdown(f"- **{item.get('scheme_name', sid)}** — {' · '.join(context) or sid}{source_link}")
 
         def scheme_label(sid):
-            item = scheme_by_id.get(sid, {"scheme_name":sid})
+            item = scheme_by_id.get(sid, {"scheme_name": sid})
             details = [item.get(k, "").strip() for k in ("short_title", "level", "state", "ministry", "department") if item.get(k, "").strip()]
             return " — ".join([item.get("scheme_name", sid), *details, f"ID: {sid}"])
 
         with st.form("scheme_clarification"):
             chosen_scheme = st.selectbox(
-                "Which scheme do you mean? / आप किस योजना के बारे में पूछ रहे हैं?",
+                "Which scheme do you mean?" if language_code == "en" else "आप किस योजना के बारे में पूछ रहे हैं?",
                 option_ids,
                 format_func=scheme_label,
             )
-            st.caption("Choose using the scheme title, ministry, state, or department. Your original question will be kept.")
-            clarify_submitted = st.form_submit_button("Continue with this scheme / इस योजना के साथ जारी रखें", type="primary")
-        if clarify_submitted:
+            continue_label = "Continue" if language_code == "en" else "आगे बढ़ें"
+            clarification_submitted = st.form_submit_button(continue_label, type="primary")
+        if clarification_submitted:
             st.session_state["selected_scheme_id"] = chosen_scheme
             st.session_state.pop("query_result_key", None)
             st.rerun()
-    elif status == "ok":
-        fact = result["winner"]
-        st.subheader(fact["scheme_name"])
-        st.write(fact["text"])
-        checked = fact.get("checked_at") or "not independently date-checked"
-        st.caption(f"Topic: {fact['field'].replace('_',' ').title()} · Source: {fact['source_name']} · Source check: {checked} · Support: {result['support']}/3 models")
-    elif status == "verified_language_missing":
-        st.warning(result["message"])
-        for fact in result.get("english_evidence", []):
-            st.markdown(f"**English source evidence · {fact['scheme_name']}**")
-            st.write(fact["text"])
-            st.caption(f"Source check: {fact.get('checked_at') or 'not independently date-checked'}")
-            if fact.get("source_url"):
-                st.markdown(f"[Open official source]({fact['source_url']})")
-    elif status == "source_conflict":
-        st.error(result["message"])
-        for fact in result.get("conflicts", []):
-            st.markdown(f"**{fact['language'].upper()} source**: {fact['text']}")
-            if fact.get("source_url"):
-                st.markdown(f"[Open source]({fact['source_url']})")
-    else:
-        st.warning(result.get("message", "No safe result could be selected."))
+        return
 
+    if status == "ok":
+        fact = result["winner"]
+        with st.container(border=True):
+            st.markdown('<div class="section-label">Your answer</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="answer-title">{fact["scheme_name"]}</div>', unsafe_allow_html=True)
+            st.write(fact["text"])
+            scheme_url = scheme_by_id.get(result.get("scheme_id"), {}).get("source_url", "").strip()
+            source_url = fact.get("source_url", "").strip() or scheme_url
+            if source_url:
+                link_label = "Open official scheme page" if language_code == "en" else "आधिकारिक योजना पृष्ठ खोलें"
+                st.markdown(f"[{link_label}]({source_url})")
+            if not fact.get("checked_at"):
+                note = "The source check date is not available. Confirm current rules on the official page." if language_code == "en" else "स्रोत की जाँच की तारीख उपलब्ध नहीं है। वर्तमान नियमों की पुष्टि आधिकारिक पृष्ठ पर करें।"
+                st.caption(note)
+        return
+
+    if status == "verified_language_missing":
+        note = (
+            "इस विषय के लिए अभी सत्यापित हिंदी स्रोत उपलब्ध नहीं है। नीचे अंग्रेज़ी स्रोत की जानकारी दी गई है।"
+            if language_code == "hi"
+            else "There isn't a reviewed Hindi source for this topic yet. Here is the available English source information."
+        )
+        st.info(note)
+        for fact in result.get("english_evidence", []):
+            with st.container(border=True):
+                st.markdown(f"**{fact['scheme_name']} · English source information**")
+                st.write(fact["text"])
+                source_url = fact.get("source_url", "").strip()
+                if source_url:
+                    st.markdown(f"[Open official scheme page]({source_url})")
+        return
+
+    if status == "source_conflict":
+        message = (
+            "उपलब्ध आधिकारिक जानकारी में अंतर है, इसलिए हम अनुमान से उत्तर नहीं देंगे। कृपया योजना के आधिकारिक पृष्ठ पर विवरण जाँचें।"
+            if language_code == "hi"
+            else "The available official information does not agree, so I can't give a reliable answer. Please check the official scheme page."
+        )
+    elif status == "intent_missing":
+        message = (
+            "बताइए कि आपको क्या जानना है—पात्रता, लाभ, आवश्यक दस्तावेज़ या आवेदन करने का तरीका।"
+            if language_code == "hi"
+            else "What would you like to know: eligibility, benefits, required documents, or how to apply?"
+        )
+    elif status == "field_missing":
+        message = result.get("message", "")
+    elif status in {"no_consensus", "evidence_missing"}:
+        message = (
+            "इस जानकारी की पर्याप्त पुष्टि नहीं हो सकी। कृपया आधिकारिक योजना पृष्ठ देखें या बाद में फिर कोशिश करें।"
+            if language_code == "hi"
+            else "I couldn't confirm this information well enough. Please check the official scheme page or try again later."
+        )
+    elif status == "indexes_missing":
+        message = "सहायक अभी तैयार हो रहा है। कृपया बाद में फिर कोशिश करें।" if language_code == "hi" else "The assistant is still being set up. Please try again later."
+    elif status == "stale_index":
+        message = "योजना की जानकारी अपडेट हो रही है। कृपया थोड़ी देर बाद फिर कोशिश करें।" if language_code == "hi" else "Scheme information is being updated. Please try again shortly."
+    elif status == "model_unavailable":
+        message = "अभी खोज पूरी नहीं हो सकी। कृपया थोड़ी देर बाद फिर कोशिश करें।" if language_code == "hi" else "I couldn't complete that search just now. Please try again shortly."
+    else:
+        message = result.get("message", "अभी उत्तर उपलब्ध नहीं है। कृपया बाद में फिर कोशिश करें।" if language_code == "hi" else "An answer isn't available right now. Please try again later.")
+
+    st.warning(message)
     result_scheme_id = result.get("scheme_id") or selected_scheme_id
     scheme_url = scheme_by_id.get(result_scheme_id, {}).get("source_url", "").strip()
     if scheme_url:
-        st.markdown(f"[Official scheme page / योजना का आधिकारिक पृष्ठ]({scheme_url})")
+        link_label = "Open official scheme page" if language_code == "en" else "आधिकारिक योजना पृष्ठ खोलें"
+        st.markdown(f"[{link_label}]({scheme_url})")
 
-    model_results = result.get("models", [])
-    if model_results:
-        st.subheader("Retrieved passage comparison")
-        for model in model_results:
-            top = model["top"]
-            with st.expander(f"{model['model']} · score {top['score']:.3f}", expanded=True):
-                for passage in model["passages"][:3]:
-                    rec = passage["record"]
-                    label = "approved source" if rec["usable_as_evidence"] else "QA example · not verified evidence"
-                    st.markdown(f"**Rank {passage['rank']} · {label} · {rec['scheme_name']} · {rec['field']}**")
-                    st.write(rec["text"])
-                    st.caption(f"{rec['source_name']} · {rec['source_url']}")
 
-with st.expander("Current source and verification status"):
-    st.markdown("""
-- The supplied myScheme `schemes.csv` and `schemes_faqs.csv` provide English scheme facts and official page URLs.
-- Yojana Sahayak English/Hindi-Hinglish rows are indexed as query/evidence candidates, but community QA rows are **not** treated as official answer evidence until reviewed.
-- The Hindi official-fact table is not populated yet. The assistant therefore will not present an unreviewed Hindi QA answer as verified; it can show the English source and report the missing Hindi evidence.
-- Source check dates absent from the supplied files are shown as not independently date-checked.
-""")
+try:
+    initialize_auth_db(AUTH_DATABASE)
+except Exception:
+    st.error("The local account database could not be opened. Check write access to the project's data folder.")
+    st.stop()
+
+authenticated = bool(st.session_state.get("auth_user"))
+page = st.session_state.get("page", "home")
+language_code = render_header(authenticated=authenticated, page=page)
+
+if not authenticated:
+    render_auth()
+    st.stop()
+
+if page == "home":
+    render_home()
+else:
+    render_assistant(language_code)
