@@ -2,11 +2,20 @@
 import csv
 import html
 import json
+from datetime import datetime
 from pathlib import Path
 
+import extra_streamlit_components as stx
 import streamlit as st
 
-from src.auth import authenticate_account, create_account, initialize_auth_db
+from src.auth import (
+    authenticate_account,
+    authenticate_session,
+    create_account,
+    create_login_session,
+    initialize_auth_db,
+    revoke_login_session,
+)
 from src.ensemble import retrieve_ensemble
 
 
@@ -23,6 +32,37 @@ st.set_page_config(
 
 st.session_state.setdefault("page", "home")
 st.session_state.setdefault("dark_theme", False)
+cookie_manager = stx.CookieManager(key="scheme_guide_auth_cookie_manager")
+browser_cookies = st.context.cookies
+LOGIN_COOKIE = "scheme_guide_session"
+
+
+def _cookie_is_secure():
+    """Use Secure cookies on hosted HTTPS sites while supporting localhost."""
+    try:
+        host = st.context.headers.get("Host", "").split(":", 1)[0].lower()
+    except Exception:
+        host = ""
+    return host not in {"localhost", "127.0.0.1", "0.0.0.0", ""}
+
+
+def _establish_login(username):
+    token, expiry = create_login_session(AUTH_DATABASE, username)
+    if not token or not expiry:
+        st.session_state["auth_notice"] = "The login session could not be saved. Please try signing in again."
+        return False
+    st.session_state["auth_user"] = username
+    st.session_state["auth_session_token"] = token
+    st.session_state["auth_cookie_to_set"] = (token, expiry)
+    return True
+
+
+def _delete_login_cookie(key):
+    try:
+        cookie_manager.delete(LOGIN_COOKIE, key=key)
+    except KeyError:
+        # The browser cookie may exist before the component's local mirror loads.
+        pass
 
 
 def apply_theme():
@@ -160,8 +200,12 @@ def render_header(authenticated=False, page="home"):
         st.toggle("Dark mode", key="dark_theme", help="Switch between light and dark appearance.")
     with columns[6]:
         if st.button("Log out", key="logout_button"):
+            token = st.session_state.get("auth_session_token") or browser_cookies.get(LOGIN_COOKIE)
+            revoke_login_session(AUTH_DATABASE, token)
+            _delete_login_cookie("delete_scheme_guide_session")
             for key in ("auth_user", "pending_query", "selected_scheme_id", "query_result_key", "query_result", "assistant_question"):
                 st.session_state.pop(key, None)
+            st.session_state.pop("auth_session_token", None)
             st.session_state["page"] = "home"
             st.rerun()
     apply_theme()
@@ -182,9 +226,9 @@ def render_auth():
             signed_in_user = None
         st.session_state.pop("login_password", None)
         if signed_in_user:
-            st.session_state["auth_user"] = signed_in_user
-            st.session_state["page"] = "home"
-            st.session_state.pop("auth_notice", None)
+            if _establish_login(signed_in_user):
+                st.session_state["page"] = "home"
+                st.session_state.pop("auth_notice", None)
         else:
             _auth_notice("Username or password is incorrect.")
 
@@ -202,9 +246,9 @@ def render_auth():
         except Exception:
             created, status = False, "database_error"
         if created:
-            st.session_state["auth_user"] = username.strip()
-            st.session_state["page"] = "home"
-            st.session_state.pop("auth_notice", None)
+            if _establish_login(username.strip()):
+                st.session_state["page"] = "home"
+                st.session_state.pop("auth_notice", None)
             return
         messages = {
             "invalid_username": "Use a username 3–32 characters long containing only letters, numbers, periods, underscores, or hyphens.",
@@ -522,6 +566,28 @@ try:
 except Exception:
     st.error("The local account database could not be opened. Check write access to the project's data folder.")
     st.stop()
+
+cookie_to_set = st.session_state.pop("auth_cookie_to_set", None)
+if cookie_to_set:
+    token, expiry = cookie_to_set
+    cookie_manager.set(
+        LOGIN_COOKIE,
+        token,
+        key="save_scheme_guide_session",
+        path="/",
+        expires_at=datetime.fromisoformat(expiry),
+        secure=_cookie_is_secure(),
+        same_site="lax",
+    )
+
+if not st.session_state.get("auth_user"):
+    saved_token = browser_cookies.get(LOGIN_COOKIE)
+    restored_user = authenticate_session(AUTH_DATABASE, saved_token)
+    if restored_user:
+        st.session_state["auth_user"] = restored_user
+        st.session_state["auth_session_token"] = saved_token
+    elif saved_token:
+        _delete_login_cookie("clear_invalid_scheme_guide_session")
 
 authenticated = bool(st.session_state.get("auth_user"))
 page = st.session_state.get("page", "home")
