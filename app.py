@@ -125,6 +125,11 @@ def apply_theme():
     )
 
 
+def navigate_to(page):
+    """Change the visible view without resetting the Streamlit login session."""
+    st.session_state["page"] = page
+
+
 def render_header(authenticated=False, page="home"):
     if not authenticated:
         columns = st.columns([7, 1.6])
@@ -140,18 +145,11 @@ def render_header(authenticated=False, page="home"):
     with columns[0]:
         st.markdown('<div class="brand"><span class="brand-mark">●</span> Scheme Guide</div>', unsafe_allow_html=True)
     with columns[1]:
-        if st.button("Home", key="nav_home", use_container_width=True):
-            st.session_state["page"] = "home"
-            st.rerun()
+        st.button("Home", key="nav_home", use_container_width=True, on_click=navigate_to, args=("home",))
     with columns[2]:
-        if st.button("Assistant", key="nav_assistant", use_container_width=True):
-            st.session_state["page"] = "assistant"
-            st.rerun()
+        st.button("Assistant", key="nav_assistant", use_container_width=True, on_click=navigate_to, args=("assistant",))
     with columns[3]:
-        if st.button("About", key="nav_about", use_container_width=True):
-            st.session_state["page"] = "home"
-            st.session_state["scroll_to_about"] = True
-            st.rerun()
+        st.button("About", key="nav_about", use_container_width=True, on_click=navigate_to, args=("home",))
     with columns[4]:
         st.selectbox("Language", ["English", "हिन्दी"], key="answer_language", label_visibility="collapsed")
     with columns[5]:
@@ -246,9 +244,13 @@ def render_home():
             unsafe_allow_html=True,
         )
         st.markdown('<div class="hero-note">Ask in your own words. Get the relevant information available for a scheme, and a clear notice when details are missing.</div>', unsafe_allow_html=True)
-        if st.button("Open the assistant  ↗", type="primary", key="hero_assistant"):
-            st.session_state["page"] = "assistant"
-            st.rerun()
+        st.button(
+            "Open the assistant  ↗",
+            type="primary",
+            key="hero_assistant",
+            on_click=navigate_to,
+            args=("assistant",),
+        )
 
     with hero_visual:
         st.markdown('''<div class="hero-art">
