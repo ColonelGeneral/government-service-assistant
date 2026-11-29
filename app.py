@@ -21,17 +21,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-previous_page = st.session_state.get("page", "home")
-requested_page = st.query_params.get("page")
-if requested_page in {"home", "assistant"}:
-    st.session_state["page"] = requested_page
-    if requested_page == "home" and previous_page == "assistant":
-        for key in ("pending_query", "selected_scheme_id", "query_result_key", "query_result", "assistant_question"):
-            st.session_state.pop(key, None)
-    elif requested_page == "assistant" and previous_page != "assistant" and not st.session_state.get("pending_query"):
-        st.session_state["assistant_question"] = ""
-else:
-    st.session_state.setdefault("page", "home")
+st.session_state.setdefault("page", "home")
 st.session_state.setdefault("dark_theme", False)
 
 
@@ -39,17 +29,17 @@ def apply_theme():
     dark = st.session_state.get("dark_theme", False)
     if dark:
         palette = {
-            "mode": "dark", "background": "#111827", "surface": "#1b2638",
-            "surface_alt": "#202e42", "text": "#edf2f7", "muted": "#a8b5c7",
-            "border": "#35445a", "primary": "#62c7b6", "primary_text": "#102b2b",
-            "accent": "#9b8afb",
+            "mode": "dark", "background": "#111b2b", "surface": "#1b2b40",
+            "surface_alt": "#263a50", "input": "#20344a", "text": "#f1f5f9", "muted": "#bbc9d8",
+            "border": "#405770", "primary": "#57c8b0", "primary_text": "#102b2b",
+            "accent": "#f0b75e", "alert": "#482f39", "hero_a": "#183d47", "hero_b": "#34304e",
         }
     else:
         palette = {
-            "mode": "light", "background": "#f5f8f7", "surface": "#ffffff",
-            "surface_alt": "#edf5f3", "text": "#18312f", "muted": "#607571",
-            "border": "#dce8e5", "primary": "#137c70", "primary_text": "#ffffff",
-            "accent": "#6958c8",
+            "mode": "light", "background": "#dce9e9", "surface": "#f2f6ef",
+            "surface_alt": "#c9dfdc", "input": "#fbf3e5", "text": "#18363a", "muted": "#506c70",
+            "border": "#a9c9c6", "primary": "#087f74", "primary_text": "#ffffff",
+            "accent": "#b56543", "alert": "#f6ded5", "hero_a": "#b8ded8", "hero_b": "#f0d5b4",
         }
     st.markdown(
         f"""<style>
@@ -59,7 +49,7 @@ def apply_theme():
             color: {palette['text']} !important;
         }}
         [data-testid="stHeader"] {{ background: transparent; }}
-        [data-testid="stMainBlockContainer"] {{ max-width: 1080px; padding-top: 1.25rem; padding-bottom: 4rem; }}
+        [data-testid="stMainBlockContainer"] {{ max-width: 1740px; width: 100%; padding: 1.1rem clamp(1rem, 3vw, 3rem) 5rem; }}
         [data-testid="stSidebar"] {{ display: none; }}
         h1, h2, h3, h4, p, label, [data-testid="stMarkdownContainer"] {{ color: {palette['text']} !important; }}
         [data-testid="stCaptionContainer"], small {{ color: {palette['muted']} !important; }}
@@ -73,7 +63,7 @@ def apply_theme():
         [data-testid="stTextInput"] input,
         [data-testid="stTextArea"] textarea {{
             color: {palette['text']} !important;
-            background: {palette['surface']} !important;
+            background: {palette['input']} !important;
             border: 1px solid {palette['border']} !important;
             border-radius: 12px !important;
             caret-color: {palette['primary']} !important;
@@ -84,9 +74,9 @@ def apply_theme():
         [data-testid="stSelectbox"] [data-baseweb="select"] > div {{ background: {palette['surface']} !important; border-color: {palette['border']} !important; color: {palette['text']} !important; }}
         [data-baseweb="popover"], [data-baseweb="menu"], [role="listbox"] {{ background: {palette['surface']} !important; }}
         [role="option"] {{ background: {palette['surface']} !important; color: {palette['text']} !important; }}
-        [data-testid="stAlert"] {{ background: {palette['surface_alt']} !important; border: 1px solid {palette['border']} !important; border-radius: 12px !important; }}
+        [data-testid="stAlert"] {{ background: {palette['alert']} !important; border: 1px solid {palette['border']} !important; border-radius: 12px !important; }}
         [data-testid="stAlert"] *, [data-testid="stAlert"] p, [data-testid="stAlert"] div {{ color: {palette['text']} !important; }}
-        [role="alert"] {{ background: {palette['surface_alt']} !important; color: {palette['text']} !important; }}
+        [role="alert"] {{ background: {palette['alert']} !important; color: {palette['text']} !important; }}
         [role="alert"] * {{ color: {palette['text']} !important; }}
         [data-testid="stToggle"] label, [data-testid="stToggle"] p {{ color: {palette['text']} !important; }}
         [data-testid="stToggle"] [role="switch"] {{ background: {palette['border']} !important; border-color: {palette['border']} !important; }}
@@ -111,7 +101,7 @@ def apply_theme():
         [data-testid="stButton"] button:not([kind="primary"]):hover,
         [data-testid="stFormSubmitButton"] button:not([kind="primary"]):hover {{ border-color: {palette['primary']} !important; }}
         [data-testid="stTabs"] button {{ color: {palette['muted']} !important; }}
-        .brand {{ color: {palette['text']}; font-size: 1.25rem; font-weight: 750; letter-spacing: -.03em; padding-top: .32rem; }}
+        .brand {{ color: {palette['text']}; font-size: 1.25rem; font-weight: 750; letter-spacing: -.03em; }}
         .brand-mark {{ color: {palette['primary']}; }}
         .hero-kicker {{ color: {palette['primary']}; font-size: .76rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; margin-bottom: .8rem; }}
         .hero-title {{ color: {palette['text']}; font-size: clamp(2.2rem, 5vw, 3.5rem); line-height: 1.08; letter-spacing: -.055em; font-weight: 760; margin: 0 0 1rem; }}
@@ -121,10 +111,8 @@ def apply_theme():
         .hero-note {{ color: {palette['muted']}; font-size: .92rem; line-height: 1.55; }}
         .step-number {{ color: {palette['primary']}; font-size: .78rem; letter-spacing: .1em; font-weight: 800; }}
         .coverage-note {{ background: {palette['surface_alt']}; border: 1px solid {palette['border']}; border-radius: 16px; padding: 1rem 1.2rem; }}
-        .header-nav-link {{ color: {palette['text']} !important; text-decoration: none !important; font-size: .91rem; font-weight: 620; display: inline-block; padding: .55rem .35rem; white-space: nowrap; }}
-        .header-nav-link:hover {{ color: {palette['primary']} !important; }}
-        .hero-link {{ display:inline-block; background:{palette['primary']}; color:{palette['primary_text']} !important; border-radius:12px; padding:.75rem 1rem; font-weight:700; text-decoration:none !important; margin-top:.8rem; }}
-        .hero-art {{ background: linear-gradient(145deg, {palette['surface_alt']}, {palette['surface']}); border: 1px solid {palette['border']}; border-radius: 24px; padding: 1.5rem; min-height: 300px; }}
+        [data-testid="stButton"] button {{ min-height: 2.55rem; white-space: nowrap; }}
+        .hero-art {{ background: linear-gradient(135deg, {palette['hero_a']}, {palette['hero_b']}); border: 1px solid {palette['border']}; border-radius: 24px; padding: clamp(1.5rem, 3vw, 3rem); min-height: 340px; color: {palette['text']}; }}
         .hero-art-title {{ font-size: 1.65rem; line-height:1.15; font-weight:750; letter-spacing:-.035em; margin:.7rem 0 1.2rem; }}
         .art-row {{ border-top:1px solid {palette['border']}; padding:.85rem 0; display:flex; justify-content:space-between; gap:1rem; color:{palette['muted']}; }}
         .band-title {{ font-size:clamp(1.8rem,3.5vw,2.7rem); line-height:1.1; font-weight:740; letter-spacing:-.045em; }}
@@ -139,24 +127,31 @@ def apply_theme():
 
 def render_header(authenticated=False, page="home"):
     if not authenticated:
-        columns = st.columns([7, 1.2])
+        columns = st.columns([7, 1.6])
         with columns[0]:
-            st.markdown('<a class="brand header-nav-link" href="?page=home" target="_self"><span class="brand-mark">●</span> Scheme Guide</a>', unsafe_allow_html=True)
+            st.markdown('<div class="brand"><span class="brand-mark">●</span> Scheme Guide</div>', unsafe_allow_html=True)
         with columns[1]:
             st.toggle("Dark mode", key="dark_theme", help="Switch between light and dark appearance.")
         apply_theme()
         return "en"
 
-    columns = st.columns([3.8, .7, 1, .72, 1.55, 1.2, 1.0])
+    columns = st.columns([3.4, 1.05, 1.3, 1.25, 1.65, 1.8, 1.1])
 
     with columns[0]:
-        st.markdown('<a class="brand header-nav-link" href="?page=home" target="_self"><span class="brand-mark">●</span> Scheme Guide</a>', unsafe_allow_html=True)
+        st.markdown('<div class="brand"><span class="brand-mark">●</span> Scheme Guide</div>', unsafe_allow_html=True)
     with columns[1]:
-        st.markdown('<a class="header-nav-link" href="?page=home" target="_self">Home</a>', unsafe_allow_html=True)
+        if st.button("Home", key="nav_home", use_container_width=True):
+            st.session_state["page"] = "home"
+            st.rerun()
     with columns[2]:
-        st.markdown('<a class="header-nav-link" href="?page=assistant" target="_self">Assistant</a>', unsafe_allow_html=True)
+        if st.button("Assistant", key="nav_assistant", use_container_width=True):
+            st.session_state["page"] = "assistant"
+            st.rerun()
     with columns[3]:
-        st.markdown('<a class="header-nav-link" href="?page=home#how-it-works" target="_self">About</a>', unsafe_allow_html=True)
+        if st.button("About", key="nav_about", use_container_width=True):
+            st.session_state["page"] = "home"
+            st.session_state["scroll_to_about"] = True
+            st.rerun()
     with columns[4]:
         st.selectbox("Language", ["English", "हिन्दी"], key="answer_language", label_visibility="collapsed")
     with columns[5]:
@@ -166,7 +161,6 @@ def render_header(authenticated=False, page="home"):
             for key in ("auth_user", "pending_query", "selected_scheme_id", "query_result_key", "query_result", "assistant_question"):
                 st.session_state.pop(key, None)
             st.session_state["page"] = "home"
-            st.query_params.clear()
             st.rerun()
     apply_theme()
     return "hi" if st.session_state.get("answer_language") == "हिन्दी" else "en"
@@ -252,7 +246,9 @@ def render_home():
             unsafe_allow_html=True,
         )
         st.markdown('<div class="hero-note">Ask in your own words. Get the relevant information available for a scheme, and a clear notice when details are missing.</div>', unsafe_allow_html=True)
-        st.markdown('<a class="hero-link" href="?page=assistant" target="_self">Open the assistant&nbsp; ↗</a>', unsafe_allow_html=True)
+        if st.button("Open the assistant  ↗", type="primary", key="hero_assistant"):
+            st.session_state["page"] = "assistant"
+            st.rerun()
 
     with hero_visual:
         st.markdown('''<div class="hero-art">
@@ -333,7 +329,6 @@ def render_home():
             st.session_state["pending_query"] = question.strip()
             st.session_state["assistant_question"] = question.strip()
             st.session_state["page"] = "assistant"
-            st.query_params["page"] = "assistant"
             for key in ("selected_scheme_id", "query_result_key", "query_result"):
                 st.session_state.pop(key, None)
             st.rerun()
