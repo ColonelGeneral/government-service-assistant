@@ -21,6 +21,19 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+previous_page = st.session_state.get("page", "home")
+requested_page = st.query_params.get("page")
+if requested_page in {"home", "assistant"}:
+    st.session_state["page"] = requested_page
+    if requested_page == "home" and previous_page == "assistant":
+        for key in ("pending_query", "selected_scheme_id", "query_result_key", "query_result", "assistant_question"):
+            st.session_state.pop(key, None)
+    elif requested_page == "assistant" and previous_page != "assistant" and not st.session_state.get("pending_query"):
+        st.session_state["assistant_question"] = ""
+else:
+    st.session_state.setdefault("page", "home")
+st.session_state.setdefault("dark_theme", False)
+
 
 def apply_theme():
     dark = st.session_state.get("dark_theme", False)
@@ -48,22 +61,36 @@ def apply_theme():
         [data-testid="stHeader"] {{ background: transparent; }}
         [data-testid="stMainBlockContainer"] {{ max-width: 1080px; padding-top: 1.25rem; padding-bottom: 4rem; }}
         [data-testid="stSidebar"] {{ display: none; }}
-        h1, h2, h3, h4, p, label, [data-testid="stMarkdownContainer"] {{ color: {palette['text']}; }}
+        h1, h2, h3, h4, p, label, [data-testid="stMarkdownContainer"] {{ color: {palette['text']} !important; }}
         [data-testid="stCaptionContainer"], small {{ color: {palette['muted']} !important; }}
         div[data-testid="stVerticalBlockBorderWrapper"] {{
             background: {palette['surface']} !important;
             border-color: {palette['border']} !important;
             border-radius: 18px !important;
         }}
-        [data-testid="stTextInput"] input {{
+        [data-testid="stTextInput"] div[data-baseweb="input"],
+        [data-testid="stTextInput"] div[data-baseweb="base-input"],
+        [data-testid="stTextInput"] input,
+        [data-testid="stTextArea"] textarea {{
             color: {palette['text']} !important;
             background: {palette['surface']} !important;
             border: 1px solid {palette['border']} !important;
             border-radius: 12px !important;
-            min-height: 2.8rem;
+            caret-color: {palette['primary']} !important;
         }}
-        [data-testid="stTextInput"] input:focus {{ border-color: {palette['primary']} !important; box-shadow: 0 0 0 1px {palette['primary']} !important; }}
-        [data-testid="stTextInput"] input::placeholder {{ color: {palette['muted']} !important; }}
+        [data-testid="stTextInput"] input, [data-testid="stTextArea"] textarea {{ min-height: 2.8rem; }}
+        [data-testid="stTextInput"] input:focus, [data-testid="stTextArea"] textarea:focus {{ border-color: {palette['primary']} !important; box-shadow: 0 0 0 1px {palette['primary']} !important; }}
+        [data-testid="stTextInput"] input::placeholder, [data-testid="stTextArea"] textarea::placeholder {{ color: {palette['muted']} !important; opacity: 1; }}
+        [data-testid="stSelectbox"] [data-baseweb="select"] > div {{ background: {palette['surface']} !important; border-color: {palette['border']} !important; color: {palette['text']} !important; }}
+        [data-baseweb="popover"], [data-baseweb="menu"], [role="listbox"] {{ background: {palette['surface']} !important; }}
+        [role="option"] {{ background: {palette['surface']} !important; color: {palette['text']} !important; }}
+        [data-testid="stAlert"] {{ background: {palette['surface_alt']} !important; border: 1px solid {palette['border']} !important; border-radius: 12px !important; }}
+        [data-testid="stAlert"] *, [data-testid="stAlert"] p, [data-testid="stAlert"] div {{ color: {palette['text']} !important; }}
+        [role="alert"] {{ background: {palette['surface_alt']} !important; color: {palette['text']} !important; }}
+        [role="alert"] * {{ color: {palette['text']} !important; }}
+        [data-testid="stToggle"] label, [data-testid="stToggle"] p {{ color: {palette['text']} !important; }}
+        [data-testid="stToggle"] [role="switch"] {{ background: {palette['border']} !important; border-color: {palette['border']} !important; }}
+        [data-testid="stToggle"] [role="switch"][aria-checked="true"] {{ background: {palette['primary']} !important; border-color: {palette['primary']} !important; }}
         [data-testid="stFormSubmitButton"] button[kind="primary"],
         [data-testid="stButton"] button[kind="primary"] {{
             color: {palette['primary_text']} !important;
@@ -76,6 +103,13 @@ def apply_theme():
         [data-testid="stButton"] button, [data-testid="stFormSubmitButton"] button {{
             border-radius: 11px !important; border-color: {palette['border']} !important;
         }}
+        [data-testid="stButton"] button:not([kind="primary"]),
+        [data-testid="stFormSubmitButton"] button:not([kind="primary"]) {{
+            color: {palette['text']} !important;
+            background: {palette['surface']} !important;
+        }}
+        [data-testid="stButton"] button:not([kind="primary"]):hover,
+        [data-testid="stFormSubmitButton"] button:not([kind="primary"]):hover {{ border-color: {palette['primary']} !important; }}
         [data-testid="stTabs"] button {{ color: {palette['muted']} !important; }}
         .brand {{ color: {palette['text']}; font-size: 1.25rem; font-weight: 750; letter-spacing: -.03em; padding-top: .32rem; }}
         .brand-mark {{ color: {palette['primary']}; }}
@@ -87,6 +121,14 @@ def apply_theme():
         .hero-note {{ color: {palette['muted']}; font-size: .92rem; line-height: 1.55; }}
         .step-number {{ color: {palette['primary']}; font-size: .78rem; letter-spacing: .1em; font-weight: 800; }}
         .coverage-note {{ background: {palette['surface_alt']}; border: 1px solid {palette['border']}; border-radius: 16px; padding: 1rem 1.2rem; }}
+        .header-nav-link {{ color: {palette['text']} !important; text-decoration: none !important; font-size: .91rem; font-weight: 620; display: inline-block; padding: .55rem .35rem; white-space: nowrap; }}
+        .header-nav-link:hover {{ color: {palette['primary']} !important; }}
+        .hero-link {{ display:inline-block; background:{palette['primary']}; color:{palette['primary_text']} !important; border-radius:12px; padding:.75rem 1rem; font-weight:700; text-decoration:none !important; margin-top:.8rem; }}
+        .hero-art {{ background: linear-gradient(145deg, {palette['surface_alt']}, {palette['surface']}); border: 1px solid {palette['border']}; border-radius: 24px; padding: 1.5rem; min-height: 300px; }}
+        .hero-art-title {{ font-size: 1.65rem; line-height:1.15; font-weight:750; letter-spacing:-.035em; margin:.7rem 0 1.2rem; }}
+        .art-row {{ border-top:1px solid {palette['border']}; padding:.85rem 0; display:flex; justify-content:space-between; gap:1rem; color:{palette['muted']}; }}
+        .band-title {{ font-size:clamp(1.8rem,3.5vw,2.7rem); line-height:1.1; font-weight:740; letter-spacing:-.045em; }}
+        .faq-answer {{ color:{palette['muted']}; line-height:1.6; }}
         a {{ color: {palette['primary']} !important; }}
         hr {{ border-color: {palette['border']}; }}
         footer {{ visibility: hidden; }}
@@ -99,43 +141,32 @@ def render_header(authenticated=False, page="home"):
     if not authenticated:
         columns = st.columns([7, 1.2])
         with columns[0]:
-            st.markdown('<div class="brand"><span class="brand-mark">●</span> Scheme Guide</div>', unsafe_allow_html=True)
+            st.markdown('<a class="brand header-nav-link" href="?page=home" target="_self"><span class="brand-mark">●</span> Scheme Guide</a>', unsafe_allow_html=True)
         with columns[1]:
-            st.toggle("Dark", key="dark_theme")
+            st.toggle("Dark mode", key="dark_theme", help="Switch between light and dark appearance.")
         apply_theme()
         return "en"
 
-    if page == "assistant":
-        columns = st.columns([4.5, 1.1, 1.65, 1.15, 1.05])
-        home_col, language_col, theme_col, logout_col = columns[1:]
-        with home_col:
-            if st.button("← Home", key="home_button"):
-                for key in ("pending_query", "selected_scheme_id", "query_result_key", "query_result", "assistant_question"):
-                    st.session_state.pop(key, None)
-                st.session_state["page"] = "home"
-                st.rerun()
-    else:
-        columns = st.columns([4.8, 1.2, 1.65, 1.15, 1.05])
-        assistant_col, language_col, theme_col, logout_col = columns[1:]
-        with assistant_col:
-            if st.button("Assistant", key="assistant_nav_button", type="primary"):
-                st.session_state["page"] = "assistant"
-                st.session_state["assistant_question"] = ""
-                for key in ("pending_query", "selected_scheme_id", "query_result_key", "query_result"):
-                    st.session_state.pop(key, None)
-                st.rerun()
+    columns = st.columns([3.8, .7, 1, .72, 1.55, 1.2, 1.0])
 
     with columns[0]:
-        st.markdown('<div class="brand"><span class="brand-mark">●</span> Scheme Guide</div>', unsafe_allow_html=True)
-    with language_col:
+        st.markdown('<a class="brand header-nav-link" href="?page=home" target="_self"><span class="brand-mark">●</span> Scheme Guide</a>', unsafe_allow_html=True)
+    with columns[1]:
+        st.markdown('<a class="header-nav-link" href="?page=home" target="_self">Home</a>', unsafe_allow_html=True)
+    with columns[2]:
+        st.markdown('<a class="header-nav-link" href="?page=assistant" target="_self">Assistant</a>', unsafe_allow_html=True)
+    with columns[3]:
+        st.markdown('<a class="header-nav-link" href="?page=home#how-it-works" target="_self">About</a>', unsafe_allow_html=True)
+    with columns[4]:
         st.selectbox("Language", ["English", "हिन्दी"], key="answer_language", label_visibility="collapsed")
-    with theme_col:
-        st.toggle("Dark", key="dark_theme")
-    with logout_col:
+    with columns[5]:
+        st.toggle("Dark mode", key="dark_theme", help="Switch between light and dark appearance.")
+    with columns[6]:
         if st.button("Log out", key="logout_button"):
             for key in ("auth_user", "pending_query", "selected_scheme_id", "query_result_key", "query_result", "assistant_question"):
                 st.session_state.pop(key, None)
             st.session_state["page"] = "home"
+            st.query_params.clear()
             st.rerun()
     apply_theme()
     return "hi" if st.session_state.get("answer_language") == "हिन्दी" else "en"
@@ -212,49 +243,35 @@ def render_auth():
 
 
 def render_home():
-    hero_text, hero_search = st.columns([1.08, .92], vertical_alignment="center")
+    hero_text, hero_visual = st.columns([1.08, .92], vertical_alignment="center")
     with hero_text:
-        st.markdown('<div class="hero-kicker">A FRIENDLIER WAY TO EXPLORE PUBLIC SCHEMES</div>', unsafe_allow_html=True)
-        st.markdown('<div class="hero-title">Government schemes,<br>made easier to navigate.</div>', unsafe_allow_html=True)
+        st.markdown('<div class="hero-kicker">PUBLIC SCHEME INFORMATION · MADE CLEARER</div>', unsafe_allow_html=True)
+        st.markdown('<div class="hero-title">The right information<br>for your next step.</div>', unsafe_allow_html=True)
         st.markdown(
-            '<div class="hero-copy">Get clear, practical information about schemes in everyday language. Start with the question you have—then follow the source link to check the official details.</div>',
+            '<div class="hero-copy">Government schemes can be difficult to compare and understand. Scheme Guide helps you explore eligibility, benefits, documents and application steps in plain language—in English or Hindi.</div>',
             unsafe_allow_html=True,
         )
-        st.markdown('<div class="hero-note">✓ Ask in English or Hindi<br>✓ Explore eligibility, benefits, documents and application steps<br>✓ Get a clear notice when information is not available</div>', unsafe_allow_html=True)
+        st.markdown('<div class="hero-note">Ask in your own words. Get the relevant information available for a scheme, and a clear notice when details are missing.</div>', unsafe_allow_html=True)
+        st.markdown('<a class="hero-link" href="?page=assistant" target="_self">Open the assistant&nbsp; ↗</a>', unsafe_allow_html=True)
 
-    with hero_search:
-        with st.container(border=True):
-            st.markdown('<div class="section-label">START WITH YOUR QUESTION</div>', unsafe_allow_html=True)
-            st.write("")
-            with st.form("landing_search"):
-                question = st.text_input(
-                    "What would you like to know?",
-                    placeholder="e.g. Who can apply for PMAY?",
-                    key="landing_question",
-                )
-                submitted = st.form_submit_button("Find an answer", type="primary", use_container_width=True)
-            st.caption("Tip: name the scheme and the detail you need, such as eligibility or documents.")
-        if st.button("Take me to the assistant →", key="take_to_assistant_button"):
-            st.session_state["page"] = "assistant"
-            st.session_state["assistant_question"] = ""
-            for key in ("pending_query", "selected_scheme_id", "query_result_key", "query_result"):
-                st.session_state.pop(key, None)
-            st.rerun()
-
-    if submitted:
-        if not question.strip():
-            st.warning("Enter a question to get started.")
-        else:
-            st.session_state["pending_query"] = question.strip()
-            st.session_state["assistant_question"] = question.strip()
-            st.session_state["page"] = "assistant"
-            for key in ("selected_scheme_id", "query_result_key", "query_result"):
-                st.session_state.pop(key, None)
-            st.rerun()
+    with hero_visual:
+        st.markdown('''<div class="hero-art">
+        <div class="section-label">A CLEARER WAY FORWARD</div>
+        <div class="hero-art-title">Start with what<br>you need to know.</div>
+        <div class="art-row"><span>01 &nbsp; Eligibility</span><span>Who can apply?</span></div>
+        <div class="art-row"><span>02 &nbsp; Benefits</span><span>What support is offered?</span></div>
+        <div class="art-row"><span>03 &nbsp; Applying</span><span>What are the next steps?</span></div>
+        </div>''', unsafe_allow_html=True)
 
     st.write("")
+    st.markdown(
+        '<div class="coverage-note"><strong>Designed for everyday questions.</strong> You don’t need to know how the assistant works behind the scenes. Ask about a scheme, read the available information, and follow the official link when one is provided.</div>',
+        unsafe_allow_html=True,
+    )
+    st.write("")
     st.markdown('<div class="section-label">WHAT YOU CAN FIND HERE</div>', unsafe_allow_html=True)
-    st.markdown("### Useful details, without the jargon")
+    st.markdown('<div class="band-title">A scheme is more than its name.</div>', unsafe_allow_html=True)
+    st.caption("Find the part that matters to you. Ask a focused question and the guide will show the relevant information available for that scheme.")
     info_points = [
         ("Eligibility", "Understand who a scheme is intended for and what conditions may apply."),
         ("Benefits", "Find the support or benefits described in the available scheme information."),
@@ -270,7 +287,8 @@ def render_home():
                 st.caption(description)
 
     st.write("")
-    st.markdown('<div class="section-label">HOW IT WORKS</div>', unsafe_allow_html=True)
+    st.markdown('<div id="how-it-works" class="section-label">HOW IT WORKS</div>', unsafe_allow_html=True)
+    st.markdown('<div class="band-title">From a question to a useful next step.</div>', unsafe_allow_html=True)
     how_columns = st.columns(3)
     steps = [
         ("01 · Ask", "Name a scheme and ask about the detail that matters to you."),
@@ -287,6 +305,38 @@ def render_home():
         '<div class="coverage-note"><strong>Information coverage is growing.</strong> Scheme Guide is informational only; it does not determine eligibility or submit applications. Some details may not be present or recently checked, so use the official page for the latest requirements.</div>',
         unsafe_allow_html=True,
     )
+
+    st.write("")
+    st.markdown('<div class="section-label">A FEW THINGS TO KNOW</div>', unsafe_allow_html=True)
+    faq_left, faq_right = st.columns(2)
+    with faq_left:
+        with st.expander("Does Scheme Guide submit an application for me?"):
+            st.write("No. It helps you understand scheme information. Applications must be completed through the official channel listed by the scheme.")
+        with st.expander("Will every scheme and detail be available?"):
+            st.write("Not yet. The knowledge base is growing. If a requested detail is missing, the assistant will say so instead of inventing an answer.")
+    with faq_right:
+        with st.expander("Can I use it in Hindi?"):
+            st.write("Yes. Choose Hindi in the header. If a reviewed Hindi source is not available, the guide will explain that and may show English source information.")
+        with st.expander("Where do I confirm the latest rules?"):
+            st.write("Open the official scheme page linked with an answer, when available. Requirements and dates can change.")
+
+    st.write("")
+    st.markdown('<div class="coverage-note"><div class="section-label">READY WHEN YOU ARE</div><div class="band-title">What would you like to know?</div><p class="hero-note">Add the scheme name and your question. For example, ask about eligibility, benefits, required documents or how to apply.</p></div>', unsafe_allow_html=True)
+    with st.container(border=True):
+        with st.form("landing_search"):
+            question = st.text_input("Ask about a scheme", placeholder="e.g. Who can apply for Pradhan Mantri Awas Yojana?", key="landing_question")
+            submitted = st.form_submit_button("Continue to your answer →", type="primary", use_container_width=True)
+    if submitted:
+        if not question.strip():
+            st.warning("Enter a question to get started.")
+        else:
+            st.session_state["pending_query"] = question.strip()
+            st.session_state["assistant_question"] = question.strip()
+            st.session_state["page"] = "assistant"
+            st.query_params["page"] = "assistant"
+            for key in ("selected_scheme_id", "query_result_key", "query_result"):
+                st.session_state.pop(key, None)
+            st.rerun()
 
 
 def load_scheme_data():
