@@ -3,6 +3,7 @@ import json
 import csv
 from pathlib import Path
 import streamlit as st
+from src.auth import authenticate_account, create_account, initialize_auth_db
 from src.ensemble import retrieve_ensemble
 
 ROOT = Path(__file__).resolve().parent
@@ -13,6 +14,76 @@ st.caption("One query is evaluated by multilingual-e5-base, BGE-M3, and LaBSE. T
 
 records_file = DATA / "processed" / "records.jsonl"
 schemes_file = DATA / "processed" / "schemes.json"
+
+auth_database = DATA / "users.sqlite3"
+try:
+    initialize_auth_db(auth_database)
+except Exception:
+    st.error("The local account database could not be opened. Check write access to the project's data folder.")
+    st.stop()
+
+if not st.session_state.get("auth_user"):
+    st.info("Sign in or create an account to continue.")
+
+    def submit_login():
+        username = st.session_state.get("login_username", "")
+        password = st.session_state.get("login_password", "")
+        try:
+            signed_in_user = authenticate_account(auth_database, username, password)
+        except Exception:
+            signed_in_user = None
+        st.session_state.pop("login_password", None)
+        if signed_in_user:
+            st.session_state["auth_user"] = signed_in_user
+            st.session_state.pop("auth_notice", None)
+        else:
+            st.session_state["auth_notice"] = "Username or password is incorrect."
+
+    def submit_signup():
+        username = st.session_state.get("signup_username", "")
+        password = st.session_state.get("signup_password", "")
+        confirmation = st.session_state.get("signup_confirm", "")
+        st.session_state.pop("signup_password", None)
+        st.session_state.pop("signup_confirm", None)
+        if password != confirmation:
+            st.session_state["auth_notice"] = "The passwords do not match."
+            return
+        try:
+            created, status = create_account(auth_database, username, password)
+        except Exception:
+            created, status = False, "database_error"
+        if created:
+            st.session_state["auth_user"] = username.strip()
+            st.session_state.pop("auth_notice", None)
+        else:
+            messages = {
+                "invalid_username": "Use a username 3–32 characters long containing only letters, numbers, periods, underscores, or hyphens.",
+                "password_too_short": "Choose a password with at least 10 characters.",
+                "password_too_long": "Passwords must be no longer than 128 characters.",
+                "username_taken": "That username is already in use. Choose another one.",
+                "database_error": "The account could not be created. Check the local database and try again.",
+            }
+            st.session_state["auth_notice"] = messages.get(status, "The account could not be created. Please try again.")
+
+    login_tab, signup_tab = st.tabs(["Log in", "Sign up"])
+
+    with login_tab:
+        with st.form("login_form"):
+            login_username = st.text_input("Username", key="login_username")
+            login_password = st.text_input("Password", type="password", key="login_password")
+            st.form_submit_button("Log in", type="primary", on_click=submit_login)
+
+    with signup_tab:
+        with st.form("signup_form"):
+            signup_username = st.text_input("Choose a username", key="signup_username")
+            signup_password = st.text_input("Choose a password", type="password", key="signup_password")
+            signup_confirm = st.text_input("Confirm password", type="password", key="signup_confirm")
+            st.form_submit_button("Create account", type="primary", on_click=submit_signup)
+    auth_notice = st.session_state.pop("auth_notice", None)
+    if auth_notice:
+        st.error(auth_notice)
+    st.stop()
+
 if not records_file.exists() or not schemes_file.exists():
     st.error("Dataset preparation is required. From the project folder run: python scripts/prepare_project.py")
     st.stop()
@@ -31,6 +102,11 @@ if source_csv.exists():
                 )})
 
 with st.sidebar:
+    st.caption(f"Signed in as **{st.session_state['auth_user']}**")
+    if st.button("Log out", key="logout_button"):
+        for key in ("auth_user", "pending_query", "selected_scheme_id", "query_result_key", "query_result"):
+            st.session_state.pop(key, None)
+        st.rerun()
     st.header("Answer settings")
     language = st.selectbox("Answer language", ["English", "Hindi"])
     language_code = "en" if language == "English" else "hi"

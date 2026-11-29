@@ -6,3 +6,4 @@ data/indexes/*
 data/page_snapshots/
 data/processed/
 .ipynb_checkpoints/
+data/users.sqlite3*

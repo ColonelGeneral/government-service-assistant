@@ -37,6 +37,10 @@ See `docs/WORKFLOW.md`. After indexes exist, run `python scripts/benchmark_ensem
 
 The three models are embedding retrievers, not answer-generating LLMs. The returned answer is an extractive official passage so unsupported paraphrases are avoided.
 
+## Local accounts
+
+The app shows **Log in** and **Sign up** before the assistant. Accounts are stored in `data/users.sqlite3` using SQLite; passwords are salted and hashed with PBKDF2-HMAC-SHA256 and are never saved as plain text. The database is ignored by Git and remains local to this app instance. This is prototype authentication, without email verification, password reset, rate limiting, or centralized account recovery; deleting the local database removes its accounts. Use a unique password, especially if exposing the app beyond your own computer.
+
 ## Analysis notebook
 
 Open `notebooks/government_service_assistant_analysis.ipynb` for the system architecture diagram, use case diagram, benchmark metric calculations, and accuracy, precision, recall, and evidence-retrieval graphs. The notebook embeds its generated diagrams and graphs and can recreate them from the saved evaluation CSVs.
